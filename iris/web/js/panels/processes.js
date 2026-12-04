@@ -4,6 +4,7 @@
 import { h, panel, setAttr, setText } from "../core/dom.js";
 import { bytes, dur, pct, rate } from "../core/format.js";
 import { sparkline, tok } from "../core/plot.js";
+import { appIcon, openApp } from "../core/appview.js";
 
 const COLS = [
   { key: "label", label: "Application", w: "auto" },
@@ -51,8 +52,8 @@ export default {
     }
 
     function makeRow(key) {
-      const name = h("span");
-      const count = h("span", { class: "num" });
+      const name = h("span", { class: "nm" });
+      const count = h("span", { class: "num ct" });
       const cpuVal = h("span", { class: "num" });
       const bar = h("b");
       const spark = h("canvas");
@@ -60,7 +61,7 @@ export default {
       const io = h("td", { class: "num" });
       const up = h("td", { class: "num" });
       const tr = h("tr", { tabindex: "0", onclick: () => openDetail(key), onkeydown: (e) => e.key === "Enter" && openDetail(key) },
-        h("td", {}, h("div", { class: "app" }, name, count)),
+        h("td", {}, h("div", { class: "app" }, appIcon(key, key, 16), name, count)),
         h("td", {}, h("span", { class: "cell-bar", style: { "--series": tok("--c-cpu") } }, h("s", {}, bar), cpuVal)),
         h("td", {}, spark),
         mem, io, up);
@@ -115,56 +116,20 @@ export default {
         }
       }
       setText(foot, `${d.apps} apps  ${d.count} processes${filter ? `  showing ${rows.length} matching "${filter}"` : ""}`);
-      if (selected && drawer.isOpen) renderDetail();
     }
 
-    // ---- detail drawer -------------------------------------------------
-    let detail = null;
+    // ---- app view: what this app is doing now, and what you did in it ----
     function openDetail(key) {
+      const r = store.detail("procs")?.rows.find((x) => x.key === key);
       selected = key;
-      drawer.open({
-        title: "Application",
-        render(body, meta) {
-          const title = h("h3");
-          const path = h("div", { class: "path" });
-          const canvas = h("canvas");
-          const kv = h("dl", { class: "kv num" });
-          body.append(title, path, h("div", { class: "subhead" }, "CPU, last 2 minutes (share of all cores)"), canvas, kv);
-          detail = { title, path, canvas, kv, meta };
-          renderDetail();
-        },
-        close() {
-          selected = null;
-          detail = null;
-          draw();
-        },
-      });
       draw();
-    }
-
-    function renderDetail() {
-      const r = store.detail("procs")?.rows.find((x) => x.key === selected);
-      if (!detail) return;
-      if (!r) {
-        setText(detail.title, selected);
-        setText(detail.path, "No longer running, or no longer among the top applications.");
-        return;
-      }
-      setText(detail.title, r.label);
-      setText(detail.meta, r.name);
-      setText(detail.path, r.exe ?? "Path hidden (protected process)");
-      const now = Date.now() / 1000;
-      const pairs = [
-        ["CPU now", `${pct(r.cpu)}%`],
-        ["Memory (private)", bytes(r.mem)],
-        ["Disk I/O", rate(r.io)],
-        ["Processes", String(r.count)],
-        ["Threads", String(r.threads)],
-        ["Running for", r.started ? dur(now - r.started) : "--"],
-        ["Oldest PID", String(r.pid)],
-      ];
-      detail.kv.replaceChildren(...pairs.flatMap(([k, v]) => [h("dt", {}, k), h("dd", {}, v)]));
-      sparkline(detail.canvas, r.hist, { color: tok("--c-cpu"), min: 0, floor: 5, width: 1.5 });
+      openApp({ label: r?.label ?? key, key, store });
+      const off = store.on("sample:procs", () => {
+        if (!drawer.isOpen) {
+          selected = null;
+          off();
+        }
+      });
     }
 
     filterEl.addEventListener("input", () => {

@@ -43,7 +43,7 @@ for (const p of [...panels].sort((a, b) => (a.order ?? 0) - (b.order ?? 0))) {
   areas.get(area).append(el);
 }
 // Areas not in the CSS template span the full width instead of breaking the grid.
-const known = new Set(["vitals", "history", "brief", "procs", "side", "activity", "advisor", "storage"]);
+const known = new Set(["vitals", "resume", "history", "brief", "procs", "side", "activity", "advisor", "storage"]);
 for (const [area, holder] of areas) if (!known.has(area)) Object.assign(holder.style, { gridArea: "auto", gridColumn: "1 / -1" });
 
 // ---------------------------------------------------------------- status bar

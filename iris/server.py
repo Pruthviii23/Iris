@@ -93,6 +93,10 @@ def create_app(ctx: Context) -> FastAPI:
             b = notes.block_window(ctx, "current")
             s = b["start"] if b else max(midnight, now - 3 * 3600)
             return s, now, f"block:{int(s)}"
+        if rng.startswith("day:"):
+            d = dt.date.fromisoformat(rng.split(":", 1)[1])
+            s = dt.datetime.combine(d, dt.time()).timestamp()
+            return s, min(now, s + 86400), f"day:{d.isoformat()}"
         if rng.startswith("block:"):
             s = float(rng.split(":", 1)[1])
             bl = [b for b in blocks(ctx.store, s - 1, now) if abs(b["start"] - s) < 1]

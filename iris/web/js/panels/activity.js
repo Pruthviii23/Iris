@@ -3,6 +3,7 @@
 import { h, panel, setText } from "../core/dom.js";
 import { clock, dur } from "../core/format.js";
 import { dayband, tok } from "../core/plot.js";
+import { openApp } from "../core/appview.js";
 
 const HUES = [232, 152, 88, 32, 300, 190, 120, 350];
 const appColor = (i) => (i < HUES.length ? `oklch(0.74 0.10 ${HUES[i]})` : tok("--fg-4"));
@@ -74,9 +75,14 @@ export default {
 
       const top = s.apps.slice(0, 12);
       const max = top[0]?.[1] ?? 1;
+      const range = isToday() ? "today" : `day:${isoDay(day)}`;
       apps.replaceChildren(...(top.length
-        ? top.map(([name, sec]) => h("div", { class: "row", style: { "--c": colors.get(name) } },
-            h("i"), h("span", { title: name }, name),
+        ? top.map(([name, sec]) => h("button", {
+            class: "row", type: "button", style: { "--c": colors.get(name) }, title: `What you did in ${name}`,
+            onclick: () => openApp({ label: name, key: data.keys?.[name] ?? null, range, store,
+              rangeLabel: isToday() ? null : day.toLocaleDateString(undefined, { weekday: "long", month: "short", day: "numeric" }) }),
+          },
+            h("i"), h("span", {}, name),
             h("s", {}, h("b", { style: { width: `${(sec / max) * 100}%` } })),
             h("em", { class: "num" }, dur(sec))))
         : [h("div", { class: "empty" }, h("b", {}, "No focus time recorded for this day."), "Iris notes which app has focus and for how long. No screenshots, no keystrokes.")]));

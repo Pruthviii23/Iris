@@ -60,8 +60,9 @@ document.body.append(drawerEl, scrim);
 let onClose = null;
 let lastFocus = null;
 export const drawer = {
-  open({ title, meta = "", render, close }) {
+  open({ title, meta = "", render, close, wide = false }) {
     if (drawerEl.dataset.open === "true") onClose?.();
+    drawerEl.dataset.wide = String(wide);
     lastFocus = document.activeElement;
     titleEl.textContent = title;
     metaEl.textContent = meta;

@@ -19,14 +19,19 @@ log = logging.getLogger("iris.notes")
 
 RECAP_SYSTEM = """You write a short recap for someone sitting back down at their PC.
 You get a factual digest of their last session: apps, sites, projects, searches, prompts.
-Write in second person, plain and specific (name the projects, sites and topics).
+Write in second person, plain and specific: infer what they were working on from page titles,
+file names, projects and prompts, and name them. Don't list durations for everything.
 Format exactly:
 <2 or 3 sentences on what they were doing, most important first>
 Pick up: <one concrete suggestion for where to continue>
 At most 75 words. No greeting, no heading, no bullet points. Never invent details."""
 
 APP_SYSTEM = """You summarise what someone did in one application during a period, from a factual digest.
-Second person, specific (sites, projects, files, topics, searches). 2 or 3 sentences, at most 60 words.
+Describe the activity, not the bookkeeping: infer what they were working on, reading, watching or
+searching for from the page titles, file names, projects and prompts. Mention a site or project
+by name when it matters; only give a duration for the main thing.
+Second person, 2 or 3 sentences, at most 55 words.
+Don't mention dates, the period, "focus time", "unmatched tabs" or "local files".
 No greeting, no heading, no bullet points. Never invent details."""
 
 _locks: dict[str, asyncio.Lock] = {}

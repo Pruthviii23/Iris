@@ -3,3 +3,5 @@ uvicorn[standard]>=0.29
 psutil>=5.9
 httpx>=0.27
 nvidia-ml-py>=12.0  # optional: NVIDIA GPU collector
+pywebview>=5.0  # the desktop window
+pillow>=10.0  # app icons

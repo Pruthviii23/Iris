@@ -5,6 +5,7 @@
 // the panel span the full width at the end of the board.
 
 import vitals from "./vitals.js";
+import resume from "./resume.js";
 import history from "./history.js";
 import brief from "./brief.js";
 import processes from "./processes.js";
@@ -14,4 +15,4 @@ import activity from "./activity.js";
 import advisor from "./advisor.js";
 import storage from "./storage.js";
 
-export default [vitals, history, brief, processes, cores, signals, activity, advisor, storage];
+export default [vitals, resume, history, brief, processes, cores, signals, activity, advisor, storage];

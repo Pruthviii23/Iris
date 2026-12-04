@@ -1,6 +1,6 @@
 # Iris
 
-A private instrument panel for one Windows PC. Iris watches the machine (load, memory, GPU, disks, network, every app) and what you spend your time on. It notices when something departs from *your* normal, suggests housekeeping, and has a local model write a short brief every hour. It runs entirely on your machine.
+A private instrument panel for one Windows PC. Iris watches the machine (load, memory, GPU, disks, network, every app) and what you spend your time on. It notices when something departs from *your* normal, suggests housekeeping, and has a local model write a short brief every hour. When you sign in, it shows where you left off: what you did in each app, a short recap from the local model, and one-click ways back in. It runs entirely on your machine, as a desktop app.
 
 - **Local only.** Binds to `127.0.0.1`. The model runs in your own Ollama. Nothing is uploaded.
 - **No recordings.** Iris never captures the screen, audio or keystrokes. It stores numbers (15-second metric buckets), which app had focus and when (window titles optional), signals, and the briefs.
@@ -11,16 +11,26 @@ A private instrument panel for one Windows PC. Iris watches the machine (load, m
 
 ```powershell
 pip install -r requirements.txt
-python -m iris                      # opens http://127.0.0.1:7717
+powershell -ExecutionPolicy Bypass -File scripts\install.ps1   # desktop + Start menu + sign-in
 ```
 
-| Script | What it does |
-| --- | --- |
-| `scripts\start.ps1` | Start in the background with no console. If Iris is already running, it just opens the dashboard. |
-| `scripts\install-autostart.ps1` | Start at sign-in (adds a Startup-folder shortcut). |
-| `scripts\uninstall-autostart.ps1` | Undo the autostart. |
+`install.ps1` adds an **Iris** shortcut to the desktop and the Start menu, and starts Iris at sign-in after a 30 second pause so the PC can settle first (`-Delay 60` to change it). `scripts\uninstall.ps1` removes all three. Your data stays.
 
-The brief and the Ask box need [Ollama](https://ollama.com) with a model pulled (default `llama3.2`). Everything else works without it. Settings are in `config.toml`.
+Iris is two processes:
+
+| Process | Command | Notes |
+| --- | --- | --- |
+| Runner | `pythonw -m iris --no-browser` | Collectors, history, model. Keeps running when the window is closed. |
+| Window | `pythonw -m iris.desktop [--delay 30]` | Native window (Edge WebView2) with Iris' own dark title bar and icon. Starts the runner if needed. Opening it again brings the window to the front. |
+
+The dashboard is also at http://127.0.0.1:7717 in any browser. The recap, notes, brief and Ask box need [Ollama](https://ollama.com) with a model pulled (default `llama3.2`). Everything else works without it. Settings are in `config.toml`.
+
+## Resume and app views
+
+- **Resume** shows your last *session*: activity until a break of 45 minutes or more. The local model writes a short recap of it a few minutes after Iris starts (or on demand), ending with a "Pick up" line. Next to it are pick-up columns for Brave, Chrome, Claude Code and VS Code: the pages, projects and conversations you were in, each one click away.
+- **Click any app** (in Applications, Activity or Resume) to see what you did in it: focus time, a timeline, and groups from its *lens*. For a browser that means sites, with time per page, searches and videos watched. For VS Code it means projects and files, and for Claude Code it means projects, sessions and prompts. Any app can get a short note from the local model.
+- Everything is read locally: browsers' own History databases (copied, never opened in place), VS Code's recent-folders state, Claude Code's transcripts in `~/.claude/projects`. Iris itself still records only which window had focus.
+- The page can't launch arbitrary programs. It only asks the runner to run an action the runner registered (by id), and the server rejects requests from other origins.
 
 ## Architecture
 
@@ -32,7 +42,8 @@ The brief and the Ask box need [Ollama](https://ollama.com) with a model pulled 
             |  activity host runner                              +--> Store (SQLite)      |
             |                                                    |    history  sessions   |
             | analyzers/*   <--- read bus + store ---------------+    events   insights   |
-            |  anomaly  advisor  briefing --> Ollama (local)                               |
+            |  anomaly  advisor  briefing  recap --> Ollama (local)                        |
+            | lenses/*      per-app interpreters: browsers, vscode, claude_code, generic   |
             +------------------------------------------------------------------------------+
 ```
 
@@ -80,6 +91,24 @@ class HotGpu(Analyzer):
             self.ctx.emit("limit", "warn", f"GPU at {t:.0f}C", key="hot_gpu", cooldown=1800)
 ```
 
+### Add a lens
+
+A lens turns an app's focus time into something you can read. It returns one generic schema (groups with items, sections, actions), so the dashboard renders it without new front-end code.
+
+```python
+# iris/lenses/figma.py
+from iris.lenses.base import Lens
+
+class Figma(Lens):
+    id = "figma"
+    noun = "Files"
+    exes = ("figma.exe",)
+    labels = ("Figma",)
+    # parse(title, label) splits "File - Figma" into a group; build() does the rest.
+```
+
+Override `launcher()` to add a pick-up column to Resume, and `digest()` to shape what the model reads.
+
 ### Add a panel
 
 ```js
@@ -118,5 +147,6 @@ Everything lives in `data/` (git-ignored). Delete it to forget everything. Windo
 - CPU temperature and fan speeds (needs LibreHardwareMonitor's WMI provider)
 - Per-app network usage (ETW)
 - A weekly review page: trends, focus patterns, what changed
+- More lenses: Figma, Office documents, terminals (current directory), Spotify
 - Signals as Windows toast notifications
 - Embedding search over past briefs and signals (`nomic-embed-text` is already installed)

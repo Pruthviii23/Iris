@@ -180,6 +180,7 @@ input {
   grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
   grid-template-areas:
     "vitals   vitals"
+    "resume   resume"
     "history  brief"
     "procs    side"
     "activity activity"
@@ -207,7 +208,7 @@ input {
 @media (max-width: 1120px) {
   .board {
     grid-template-columns: minmax(0, 1fr);
-    grid-template-areas: "vitals" "history" "brief" "procs" "side" "activity" "advisor" "storage";
+    grid-template-areas: "vitals" "resume" "history" "brief" "procs" "side" "activity" "advisor" "storage";
   }
 }
 
@@ -834,13 +835,17 @@ input {
   min-width: 0;
 }
 
-.tbl .app span:first-child {
+.tbl .app {
+  align-items: center;
+}
+
+.tbl .app .nm {
   color: var(--fg-1);
   overflow: hidden;
   text-overflow: ellipsis;
 }
 
-.tbl .app span + span {
+.tbl .app .ct {
   flex: none;
   color: var(--fg-4);
   font-size: var(--t-micro);
