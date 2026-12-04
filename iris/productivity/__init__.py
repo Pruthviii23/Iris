@@ -413,6 +413,13 @@ class Productivity:
         return "\n".join(lines)
 
 
+def note_kind(rep: dict) -> str:
+    """Insight kind of a productivity note: per range *and* day, so today's note
+    never shows up tomorrow."""
+    r = rep["range"]
+    return f"prod:{r['key']}:{dt.date.fromtimestamp(r['start']).isoformat()}"
+
+
 NOTE_SYSTEM = """You review how someone spent their computer time, from a factual digest.
 Write 2 or 3 sentences, at most 60 words, in second person:
 what the productive time went to (name the projects or sites), what pulled attention away (if anything),

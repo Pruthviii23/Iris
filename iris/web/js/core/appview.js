@@ -14,6 +14,29 @@ const RANGES = [
   ["week", "7 days"],
 ];
 
+/**
+ * The contents of a model-note box, shared by every view that has one.
+ * While a rewrite runs, the old note stays readable, marked as updating.
+ */
+export function noteBody({ note, busy, canWrite, empty, write, rewriteLabel = "Rewrite", writeLabel = "Write note" }) {
+  const btn = (text) => {
+    const b = h("button", { class: "btn ghost sm", type: "button" }, text);
+    b.addEventListener("click", write);
+    return b;
+  };
+  if (note) {
+    return [
+      h("p", { class: `note-text${busy ? " updating" : ""}` }, note.text),
+      h("div", { class: "note-meta num" },
+        busy ? h("span", { class: "writing" }, h("i"), "Updating") : `${note.model}  ${clock(note.ts)}`,
+        busy ? null : btn(rewriteLabel)),
+    ];
+  }
+  if (busy) return [h("div", { class: "writing" }, h("i"), "Writing a note")];
+  if (canWrite) return [h("div", { class: "note-meta" }, empty, btn(writeLabel))];
+  return [];
+}
+
 /** App icon with a monogram fallback. */
 export function appIcon(key, label, size = 20) {
   const mono = h("span", { class: "ico mono", style: { width: `${size}px`, height: `${size}px`, fontSize: `${Math.round(size * 0.5)}px` } },
@@ -91,6 +114,7 @@ export function openApp({ label, key = null, range = "today", store = null, rang
       report = await api.get(`/api/app?${q}`);
       if (!key && report.key) key = report.key;
       render();
+      if (report.note_stale) writeNote(); // out of date: refresh it while you look
     } catch (e) {
       els.body.replaceChildren(h("div", { class: "empty" }, h("b", {}, "Couldn't load this app."), e.message));
     } finally {
@@ -144,7 +168,7 @@ export function openApp({ label, key = null, range = "today", store = null, rang
       : [h("div", { class: "empty" }, h("b", {}, "Nothing recorded in this range."), "Iris records which window has focus. Try a wider range.")]));
 
     els.sections.replaceChildren(...(r.sections ?? []).map((s) =>
-      h("section", { class: `sect ${s.style}` },
+      h("section", { class: `sect sect-${s.style}` },
         h("div", { class: "subhead" }, s.title),
         s.style === "chips"
           ? h("div", { class: "chips" }, s.items.map((it) => {
@@ -163,37 +187,27 @@ export function openApp({ label, key = null, range = "today", store = null, rang
   }
 
   function renderNote() {
-    const n = report?.note;
-    const busy = els.noteBusy;
-    els.note.replaceChildren();
-    if (busy) {
-      els.note.append(h("div", { class: "writing" }, h("i"), "Writing a note"));
-      return;
-    }
-    if (n) {
-      els.note.append(h("p", { class: "note-text" }, n.text), h("div", { class: "note-meta num" }, `${n.model}  ${clock(n.ts)}`, writeBtn("Rewrite")));
-    } else if (report && (report.total || report.groups.length)) {
-      els.note.append(h("div", { class: "note-meta" }, "A short note from the local model about this app, for this range.", writeBtn("Write note")));
-    }
+    els.note.replaceChildren(...noteBody({
+      note: report?.note, busy: els.noteBusy, canWrite: report && (report.total || report.groups.length),
+      empty: "A short note from the local model about this app, for this range.", write: writeNote,
+    }));
   }
 
-  function writeBtn(text) {
-    const b = h("button", { class: "btn ghost sm", type: "button" }, text);
-    b.addEventListener("click", async () => {
-      els.noteBusy = true;
-      renderNote();
-      try {
-        const note = await api.post("/api/app/note", { label, key, range: current }).then((r) => r.json());
-        report.note = note;
-      } catch (e) {
-        els.note.replaceChildren(h("div", { class: "note-meta" }, `Couldn't write a note: ${e.message}`));
-        els.noteBusy = false;
-        return;
-      }
+  async function writeNote() {
+    if (els.noteBusy) return;
+    els.noteBusy = true;
+    renderNote();
+    try {
+      report.note = await api.post("/api/app/note", { label, key, range: current }).then((r) => r.json());
+      report.note_stale = false;
+    } catch (e) {
       els.noteBusy = false;
       renderNote();
-    });
-    return b;
+      els.note.append(h("div", { class: "note-meta" }, `Couldn't write a note: ${e.message}`));
+      return;
+    }
+    els.noteBusy = false;
+    renderNote();
   }
 
   function renderLive() {
@@ -253,7 +267,24 @@ export function openApp({ label, key = null, range = "today", store = null, rang
       body.append(content);
       els = { body: content, meta, icon, path, launch: launchEl, stats, band: bandEl, bandL, bandR, note, groupsHead, groups, sections, live, liveSpark, liveKv, noteBusy: false };
       load();
-      if (store) unsub.push(store.on("sample:procs", () => els && renderLive()));
+      if (store) {
+        unsub.push(store.on("sample:procs", () => els && renderLive()));
+        // notes written in the background (analyzers/autonotes.py) appear live
+        const mine = (kind) => current === "today" && kind?.startsWith(`app:${label}:today:`);
+        unsub.push(store.on("note_status", (m) => {
+          if (els && report && mine(m.kind)) {
+            els.noteBusy = m.busy;
+            renderNote();
+          }
+        }));
+        unsub.push(store.on("note", (m) => {
+          if (els && report && mine(m.note?.kind)) {
+            report.note = m.note;
+            els.noteBusy = false;
+            renderNote();
+          }
+        }));
+      }
     },
     close() {
       unsub.forEach((u) => u());

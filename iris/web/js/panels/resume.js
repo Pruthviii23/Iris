@@ -43,6 +43,7 @@ export default {
         data.fellBack = true;
       }
       render();
+      if (data.note_stale && !busy) writeNote(); // this session moved on: refresh its recap
     }
 
     function render() {
@@ -56,20 +57,24 @@ export default {
         note.append(h("div", { class: "empty" },
           h("b", {}, which === "last" ? "No earlier session yet." : "Nothing recorded yet in this session."),
           "A session is your activity until a break of 45 minutes or more. The recap of your last one is written when you come back."));
+      } else if (data.note) {
+        // while a rewrite runs, the old recap stays readable, marked as updating
+        const [body, pickup] = splitPickup(data.note.text);
+        const cls = busy ? " updating" : "";
+        note.append(h("p", { class: `recap-text${cls}` }, body));
+        if (pickup) note.append(h("p", { class: `recap-pick${cls}` }, h("span", {}, "Pick up"), pickup));
+        note.append(h("div", { class: "note-meta num" }, busy
+          ? h("span", { class: "writing" }, h("i"), "Updating")
+          : `${data.note.model}  written ${clock(data.note.ts)}`));
       } else if (busy) {
         note.append(h("div", { class: "writing" }, h("i"), `${store.llm.model ?? "Model"} is writing your recap`));
-      } else if (data.note) {
-        const [body, pickup] = splitPickup(data.note.text);
-        note.append(h("p", { class: "recap-text" }, body));
-        if (pickup) note.append(h("p", { class: "recap-pick" }, h("span", {}, "Pick up"), pickup));
-        note.append(h("div", { class: "note-meta num" }, `${data.note.model}  written ${clock(data.note.ts)}`));
       } else if (store.llm.enabled) {
         const write = h("button", { class: "btn", type: "button" }, which === "last" ? "Write recap" : "Recap this session so far");
         write.addEventListener("click", writeNote);
         note.append(h("div", { class: "recap-empty" },
           h("p", {}, which === "last"
             ? "The recap is written automatically a few minutes after Iris starts."
-            : "Recaps are written for finished sessions. You can ask for one now."), write));
+            : "This session's recap is kept up to date every few minutes while you work. You can ask for one now."), write));
       }
       if (data.fellBack) note.append(h("div", { class: "note-meta" }, "No earlier session yet, so this shows the current one."));
 
@@ -112,6 +117,7 @@ export default {
     }
 
     async function writeNote() {
+      if (busy) return;
       busy = true;
       render();
       try {

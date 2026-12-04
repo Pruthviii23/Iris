@@ -5,5 +5,6 @@ the store keeps compact history, analyzers turn history into signals.
 Nothing leaves the machine. No screen or audio is ever captured.
 """
 
-__version__ = "1.0.2"
+__version__ = "1.0.3"
+
 

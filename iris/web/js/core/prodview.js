@@ -6,7 +6,7 @@ import { clock, dur } from "./format.js";
 import { tok } from "./plot.js";
 import { api } from "./socket.js";
 import { drawer, tip } from "./ui.js";
-import { appIcon, openApp } from "./appview.js";
+import { appIcon, noteBody, openApp } from "./appview.js";
 
 const RANGES = [
   ["today", "Today"],
@@ -95,7 +95,9 @@ export function openProductivity({ store, range = "today" }) {
     els.root.classList.add("loading");
     try {
       rep = await api.get(`/api/productivity?range=${current}`);
+      const busy = els.noteBusy;
       render();
+      if (rep.note_stale && !busy) writeNote(); // out of date: refresh it while you look
     } catch (e) {
       els.root.replaceChildren(h("div", { class: "empty" }, h("b", {}, "Couldn't load productivity."), e.message));
     } finally {
@@ -159,33 +161,27 @@ export function openProductivity({ store, range = "today" }) {
   }
 
   function renderNote() {
-    const n = rep?.note;
-    els.note.replaceChildren();
-    if (els.noteBusy) {
-      els.note.append(h("div", { class: "writing" }, h("i"), "Writing a note"));
-    } else if (n) {
-      els.note.append(h("p", { class: "note-text" }, n.text), h("div", { class: "note-meta num" }, `${n.model}  ${clock(n.ts)}`, writeBtn("Rewrite")));
-    } else if (rep?.total) {
-      els.note.append(h("div", { class: "note-meta" }, "A short review of this range from the local model.", writeBtn("Write note")));
-    }
+    els.note.replaceChildren(...noteBody({
+      note: rep?.note, busy: els.noteBusy, canWrite: rep?.total,
+      empty: "A short review of this range from the local model.", write: writeNote,
+    }));
   }
 
-  function writeBtn(text) {
-    const b = h("button", { class: "btn ghost sm", type: "button" }, text);
-    b.addEventListener("click", async () => {
-      els.noteBusy = true;
-      renderNote();
-      try {
-        rep.note = await api.post("/api/productivity/note", { range: current }).then((x) => x.json());
-      } catch (e) {
-        els.noteBusy = false;
-        els.note.replaceChildren(h("div", { class: "note-meta" }, `Couldn't write a note: ${e.message}`));
-        return;
-      }
+  async function writeNote() {
+    if (els.noteBusy) return;
+    els.noteBusy = true;
+    renderNote();
+    try {
+      rep.note = await api.post("/api/productivity/note", { range: current }).then((x) => x.json());
+      rep.note_stale = false;
+    } catch (e) {
       els.noteBusy = false;
       renderNote();
-    });
-    return b;
+      els.note.append(h("div", { class: "note-meta" }, `Couldn't write a note: ${e.message}`));
+      return;
+    }
+    els.noteBusy = false;
+    renderNote();
   }
 
   function picker(key, category, source) {
@@ -271,6 +267,21 @@ export function openProductivity({ store, range = "today" }) {
       load();
       unsub.push(store.on("productivity", () => {
         if (current === "today" && els && !els.root.querySelector("select:focus, details[open]")) load();
+      }));
+      // the background writer (analyzers/autonotes.py) refreshes today's review
+      const mine = (kind) => current === "today" && kind?.startsWith("prod:today:");
+      unsub.push(store.on("note_status", (m) => {
+        if (els && rep && mine(m.kind)) {
+          els.noteBusy = m.busy;
+          renderNote();
+        }
+      }));
+      unsub.push(store.on("note", (m) => {
+        if (els && rep && mine(m.note?.kind)) {
+          rep.note = m.note;
+          els.noteBusy = false;
+          renderNote();
+        }
       }));
     },
     close() {

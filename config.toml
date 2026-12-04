@@ -53,3 +53,11 @@ deep_work_grace_seconds = 120   # ...with no break or detour longer than this
 #
 # [analyzers.briefing]
 # interval = 3600
+#
+# [analyzers.autonotes]      # keeps the model's notes fresh, only when your activity moved on
+# interval = 300             # seconds between passes; 600 = every 10 minutes
+# max_per_pass = 3           # most notes written in one pass
+# stale_after = 180          # seconds of new activity before a note counts as out of date
+# busy_gpu = 50              # skip a pass while the GPU is busier than this (%, last minute)
+# busy_cpu = 60              # ...or the CPU
+# enabled = false            # notes only when you click

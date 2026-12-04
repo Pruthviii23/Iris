@@ -72,6 +72,16 @@
   line-height: 1.55;
 }
 
+/* a note being rewritten stays readable, just quieter */
+.updating {
+  opacity: 0.55;
+  transition: opacity var(--d-norm) var(--ease);
+}
+
+.note-meta .writing {
+  font-size: var(--t-micro);
+}
+
 .note-meta {
   display: flex;
   align-items: center;
@@ -463,10 +473,15 @@
   margin-top: 0;
 }
 
+.sect {
+  min-width: 0;
+}
+
 .chips {
   display: flex;
   flex-wrap: wrap;
   gap: 6px;
+  min-width: 0;
 }
 
 .chip {
