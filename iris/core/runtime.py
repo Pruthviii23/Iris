@@ -65,6 +65,8 @@ class Context:
         self.actions = Actions()
         self.icons = IconCache(Path(s["path"]).parent / "cache" / "icons")
         self.lenses = None  # set in Runtime.load_plugins (lenses import plugins lazily)
+        self.productivity = None  # set in Runtime.load_plugins, after the lenses it relies on
+        self.productivity_summary = None  # today's summary, refreshed by analyzers/productivity.py
 
     # ---- signals -------------------------------------------------------
     def emit(self, kind: str, severity: str, title: str, body: str | None = None,
@@ -103,6 +105,9 @@ class Runtime:
         from iris.lenses import Lenses
 
         self.ctx.lenses = Lenses(self.ctx)
+        from iris.productivity import Productivity
+
+        self.ctx.productivity = Productivity(self.ctx)
         cfg = self.ctx.cfg
         for kind, classes, target in (
             ("collectors", registry.collectors(), self.ctx.collectors),

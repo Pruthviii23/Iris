@@ -46,17 +46,20 @@ class Ollama:
             log.info("ollama probe failed: %s", exc)
         return self.reachable
 
-    async def chat(self, messages: list[dict], model: str | None = None) -> str:
+    async def chat(self, messages: list[dict], model: str | None = None, fmt: str | dict | None = None) -> str:
         parts = []
-        async for chunk in self.stream(messages, model):
+        async for chunk in self.stream(messages, model, fmt):
             parts.append(chunk)
         return "".join(parts).strip()
 
-    async def stream(self, messages: list[dict], model: str | None = None) -> AsyncIterator[str]:
+    async def stream(self, messages: list[dict], model: str | None = None,
+                     fmt: str | dict | None = None) -> AsyncIterator[str]:
         body = {
             "model": model or self.model, "messages": messages, "stream": True,
             "keep_alive": self.keep_alive, "options": self.options, "think": False,
         }
+        if fmt:
+            body["format"] = fmt  # "json" or a JSON schema: constrained output
         self.busy = True
         t0 = time.perf_counter()
         try:

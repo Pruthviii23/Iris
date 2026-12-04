@@ -23,6 +23,17 @@ num_thread = 4                  # CPU threads the model may use
 store_window_titles = true      # false: activity keeps app names only
 redact_titles_for = ["keepass.exe", "1password.exe", "bitwarden.exe"]
 
+[productivity]
+deep_work_minutes = 25          # a deep work block: at least this much productive time...
+deep_work_grace_seconds = 120   # ...with no break or detour longer than this
+# Your own rules come before the built-in ones (iris/productivity/rules.toml).
+# Categories: build, create, learn, comms, utility, entertainment, social.
+# [[productivity.rules]]
+# category = "build"
+# exe = ["myeditor.exe"]
+# site = ["intranet.example.com"]
+# title = '(?i)\bthesis\b'      # optional: a regex on the page or window title
+
 # Every collector and analyzer can be tuned or switched off by id:
 #
 # [collectors.activity]

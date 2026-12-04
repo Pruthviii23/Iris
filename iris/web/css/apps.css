@@ -255,8 +255,16 @@
   align-items: center;
 }
 
+.app-id {
+  min-width: 0;
+}
+
 .app-id .path {
   margin-top: 2px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  word-break: normal;
 }
 
 .app-range {

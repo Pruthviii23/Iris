@@ -203,7 +203,10 @@ export function openApp({ label, key = null, range = "today", store = null, rang
       return;
     }
     els.live.hidden = false;
-    if (row.exe) setText(els.path, row.exe);
+    if (row.exe) {
+      setText(els.path, row.exe);
+      els.path.title = row.exe;
+    }
     const now = Date.now() / 1000;
     els.liveKv.replaceChildren(...[
       ["CPU now", `${pct(row.cpu)}%`],

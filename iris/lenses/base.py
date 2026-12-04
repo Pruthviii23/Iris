@@ -99,6 +99,16 @@ class Lens:
         out.sort(key=lambda g: g["seconds"], reverse=True)
         return {"noun": self.noun, "groups": out[:40], "sections": []}
 
+    # ---- what each moment was about (used by productivity) -------------
+    def subjects(self, rows: list[dict], start: float, end: float, label: str) -> list[dict[str, Any]]:
+        """For each row, what it was about: {"kind": "app"|"site", "subject": str, "detail": str}.
+
+        `subject` is what gets classified (an exe, a site); `detail` is the page or
+        file, shown in breakdowns and used for title rules. Default: the app itself."""
+        key = (rows[0].get("exe") if rows else None) or label
+        return [{"kind": "app", "subject": (r.get("exe") or key or label).lower(),
+                 "detail": self.parse(r["title"], label)[0]} for r in rows]
+
     # ---- picking up ----------------------------------------------------
     def launcher(self) -> dict[str, Any] | None:
         """{label, exe, argv} to open the app itself, or None."""

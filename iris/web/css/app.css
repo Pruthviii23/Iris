@@ -50,8 +50,19 @@ input {
 
 /* ---------------------------------------------------------------- shell */
 
+/* The document never scrolls; the shell does. Overlays (the drawer) are fixed
+   to the viewport, so they cover the board's scrollbar instead of sitting next
+   to it, and there is only ever one scrollbar on screen. */
+html,
+body {
+  height: 100%;
+  overflow: hidden;
+}
+
 .shell {
-  min-height: 100vh;
+  height: 100vh;
+  overflow-y: auto;
+  scrollbar-gutter: stable;
   display: grid;
   grid-template-rows: auto 1fr auto;
 }
@@ -410,11 +421,21 @@ input {
   white-space: nowrap;
 }
 
+/* Readouts must never change the strip's size: live values change width every
+   second, and a wrap here would shift the whole board. One line, fixed height,
+   type scaled to the card's width, values in reserved slots. */
+.vital {
+  container-type: inline-size;
+}
+
 .readout {
   display: flex;
   align-items: baseline;
   gap: 3px;
+  height: var(--t-hero);
   margin-top: var(--s-2);
+  white-space: nowrap;
+  overflow: hidden;
   color: var(--fg-1);
   font: var(--w-medium) var(--t-hero) / 1 var(--font-num);
   font-variant-numeric: tabular-nums;
@@ -429,15 +450,29 @@ input {
 }
 
 .readout.pair {
-  font-size: var(--t-stat);
-  gap: var(--s-3);
+  /* two slots of "1023 KB/s" (unit set small) must fit side by side in the card */
+  font-size: clamp(14px, 11cqi, var(--t-stat));
+  gap: 0;
   letter-spacing: -0.02em;
+  align-items: flex-end;
+  line-height: 1;
 }
 
 .readout.pair span {
   display: inline-flex;
   align-items: baseline;
   gap: 3px;
+  flex: 1 1 0;
+  min-width: 0;
+}
+
+.readout.pair b {
+  font-weight: inherit;
+}
+
+.readout.pair small {
+  font-size: 0.5em;
+  margin-left: -1px;
 }
 
 .readout.pair em {
@@ -469,43 +504,14 @@ input {
   margin-top: 6px;
   color: var(--fg-3);
   font-size: var(--t-micro);
+  line-height: 1.4;
   white-space: nowrap;
 }
 
-/* focus cell: what has your attention right now */
-.focus-cell .app {
-  margin-top: var(--s-2);
-  color: var(--fg-1);
-  font-size: var(--t-lead);
-  font-weight: var(--w-medium);
+.vital-f span {
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.focus-cell .title {
-  margin-top: 2px;
-  color: var(--fg-3);
-  font-size: var(--t-label);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  min-height: 1.45em;
-}
-
-.focus-cell .since {
-  margin-top: var(--s-3);
-  display: flex;
-  gap: var(--s-4);
-  font-size: var(--t-micro);
-  color: var(--fg-3);
-}
-
-.focus-cell .since b {
-  display: block;
-  color: var(--fg-1);
-  font-size: var(--t-body);
-  font-weight: var(--w-medium);
 }
 
 @media (max-width: 1400px) {
@@ -1312,8 +1318,11 @@ input {
 
 .drawer-b {
   flex: 1;
-  overflow: auto;
-  padding: var(--s-4);
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-gutter: stable; /* the scrollbar gets its own lane, never over text */
+  padding: var(--s-4) calc(var(--s-4) - 6px) var(--s-4) var(--s-4);
 }
 
 .drawer h3 {

@@ -8,6 +8,7 @@
 //   "suggestions"      advisor list replaced
 //   "brief_status"     model started/stopped writing
 //   "connection"       socket up/down
+//   "productivity"     today's productivity summary (every minute)
 
 const WINDOW = 900; // seconds of live series kept client-side
 
@@ -107,7 +108,9 @@ export class Store {
         this.insights = msg.insights;
         this.suggestions = msg.suggestions;
         this.llm = msg.llm;
+        this.productivity = msg.productivity ?? this.productivity ?? null;
         this.emit("hello", msg);
+        if (this.productivity) this.emit("productivity", this.productivity);
         for (const m of msg.latest) this.emit(`sample:${m.c}`, m);
         break;
       }
@@ -130,6 +133,10 @@ export class Store {
       case "suggestions":
         this.suggestions = msg.items;
         this.emit("suggestions", msg.items);
+        break;
+      case "productivity":
+        this.productivity = msg.summary;
+        this.emit("productivity", msg.summary);
         break;
       case "brief_status":
         this.briefBusy = msg.busy;

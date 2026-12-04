@@ -185,6 +185,20 @@ class Store:
             "SELECT id, ts, kind, model, text FROM insights WHERE kind IN ('hourly','manual') ORDER BY ts DESC LIMIT ?",
             (limit,))
 
+    # ---- small settings and caches (JSON values) ------------------------
+    def kv_get(self, key: str, default: Any = None) -> Any:
+        rows = self.query("SELECT value FROM kv WHERE key = ?", (key,))
+        if not rows:
+            return default
+        try:
+            return json.loads(rows[0]["value"])
+        except ValueError:
+            return default
+
+    def kv_set(self, key: str, value: Any) -> None:
+        self.execute("INSERT INTO kv(key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+                     (key, json.dumps(value)))
+
     # ---- housekeeping -------------------------------------------------
     def prune(self) -> None:
         cutoff = time.time() - self.retention_days * 86400

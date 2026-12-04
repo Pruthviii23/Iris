@@ -15,6 +15,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
 from iris import __version__, notes
+from iris.productivity import NOTE_SYSTEM
 from iris.analyzers.briefing import SYSTEM_ASK, activity_summary, build_digest
 from iris.core.runtime import Context
 from iris.lenses import blocks
@@ -39,6 +40,11 @@ class Launch(BaseModel):
     id: str
 
 
+class Choice(BaseModel):
+    key: str  # an activity key, e.g. "site:youtube.com" or "site:youtube.com|<page title>"
+    category: str | None = None  # None forgets your choice
+
+
 class NoteReq(BaseModel):
     label: str | None = None
     key: str | None = None
@@ -61,7 +67,12 @@ def create_app(ctx: Context) -> FastAPI:
         origin = request.headers.get("origin")
         if request.method not in ("GET", "HEAD") and origin and origin not in origins:
             return JSONResponse({"detail": "forbidden origin"}, status_code=403)
-        return await call_next(request)
+        response = await call_next(request)
+        # Dashboard files always revalidate (cheap: ETag, 304), so an update to
+        # Iris shows up on the next load instead of a stale cached module.
+        if not request.url.path.startswith(("/api/", "/ws")) and "cache-control" not in response.headers:
+            response.headers["Cache-Control"] = "no-cache"
+        return response
 
     def bind(obj):
         """Replace action specs with ids the page can send back (see core/actions.py)."""
@@ -117,6 +128,7 @@ def create_app(ctx: Context) -> FastAPI:
             "insights": ctx.store.insights(6),
             "suggestions": list(ctx.suggestions.values()),
             "llm": ctx.llm.state() if ctx.llm else {"enabled": False},
+            "productivity": ctx.productivity_summary,
         }
 
     @app.websocket("/ws")
@@ -180,6 +192,35 @@ def create_app(ctx: Context) -> FastAPI:
             raise HTTPException(404, "Nothing recorded for this app in that range")
         digest = await asyncio.to_thread(notes.app_digest, ctx, rep)
         ins = await notes.write(ctx, f"app:{body.label}:{rkey}", notes.APP_SYSTEM, digest)
+        if ins is None:
+            raise HTTPException(503, (ctx.llm.last_error if ctx.llm else None) or "Model busy or unavailable")
+        return ins
+
+    # ---- productivity ----------------------------------------------------
+    @app.get("/api/productivity")
+    async def productivity(range: str = "today"):
+        prod = ctx.productivity
+        rep = await asyncio.to_thread(prod.report, range, True)
+        rep = dict(rep)
+        rep["history"] = await asyncio.to_thread(prod.history, 7)
+        rep["note"] = ctx.store.insight(f"prod:{rep['range']['key']}")
+        return rep
+
+    @app.post("/api/productivity/choice")
+    async def productivity_choice(body: Choice):
+        try:
+            await asyncio.to_thread(ctx.productivity.set_choice, body.key, body.category)
+        except ValueError as exc:
+            raise HTTPException(400, str(exc))
+        return {"ok": True}
+
+    @app.post("/api/productivity/note")
+    async def productivity_note(body: NoteReq):
+        prod = ctx.productivity
+        rep = await asyncio.to_thread(prod.report, body.range, True)
+        if not rep["total"]:
+            raise HTTPException(404, "Nothing recorded in this range yet")
+        ins = await notes.write(ctx, f"prod:{rep['range']['key']}", NOTE_SYSTEM, prod.digest(rep))
         if ins is None:
             raise HTTPException(503, (ctx.llm.last_error if ctx.llm else None) or "Model busy or unavailable")
         return ins

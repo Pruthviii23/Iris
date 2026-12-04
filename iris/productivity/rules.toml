@@ -1,0 +1,155 @@
+# How Iris judges what you spent time on.
+#
+# Every moment of focus has a *subject*: an app (its exe) or, in a browser, a site.
+# Rules map subjects to a category; each category has a level from 0 to 4, and the
+# score is the time-weighted average of those levels (RescueTime's Productivity
+# Pulse method), so 100 means all of it was the most productive kind of work.
+#
+# Order of precedence:
+#   1. your own choices (set from the Productivity view, stored in data/)
+#   2. [[productivity.rules]] in config.toml
+#   3. the rules below
+#   4. the local model, for subjects no rule covers and for "ambiguous" sites
+#      (YouTube is a tutorial or a trailer depending on the video)
+#   5. otherwise "Uncategorized", which counts as neutral (level 2)
+#
+# Matching: `exe` is exact (lower case); `site` matches the site or any subdomain;
+# `title` is a case-insensitive regex on the page or window title and is checked
+# first, so it can refine a broader exe/site rule.
+
+[categories.build]
+label = "Building"
+level = 4
+about = "writing code, terminals, AI coding tools, local dev servers, repositories"
+
+[categories.create]
+label = "Creating"
+level = 4
+about = "design, writing, documents, spreadsheets, 3D, media editing"
+
+[categories.learn]
+label = "Learning"
+level = 3
+about = "documentation, tutorials, courses, research, reference, AI assistants"
+
+[categories.comms]
+label = "Communication"
+level = 2
+about = "email, chat, calls"
+
+[categories.utility]
+label = "Utilities"
+level = 2
+about = "files, settings, system tools, this dashboard"
+
+[categories.entertainment]
+label = "Entertainment"
+level = 1
+about = "video, streaming, music, games, shopping"
+
+[categories.social]
+label = "Social media"
+level = 0
+about = "feeds: Instagram, X, Reddit, Facebook, TikTok"
+
+# ---------------------------------------------------------------- apps
+
+[[rules]]
+category = "build"
+exe = ["code.exe", "code - insiders.exe", "cursor.exe", "windsurf.exe", "zed.exe", "devenv.exe", "rider64.exe",
+       "pycharm64.exe", "idea64.exe", "webstorm64.exe", "clion64.exe", "goland64.exe", "android studio.exe",
+       "studio64.exe", "sublime_text.exe", "notepad++.exe", "nvim-qt.exe", "windowsterminal.exe", "wt.exe",
+       "powershell.exe", "pwsh.exe", "cmd.exe", "wezterm-gui.exe", "alacritty.exe", "claude.exe", "codex.exe",
+       "githubdesktop.exe", "gitkraken.exe", "docker desktop.exe", "postman.exe", "insomnia.exe", "dbeaver.exe",
+       "ssms.exe", "arduino ide.exe", "matlab.exe", "rstudio.exe", "jupyter-lab.exe"]
+
+[[rules]]
+category = "create"
+exe = ["figma.exe", "blender.exe", "photoshop.exe", "illustrator.exe", "afterfx.exe", "adobe premiere pro.exe",
+       "resolve.exe", "davinci resolve.exe", "obs64.exe", "audacity.exe", "fl64.exe", "ableton live 12 suite.exe",
+       "winword.exe", "excel.exe", "powerpnt.exe", "onenote.exe", "obsidian.exe", "notion.exe", "typora.exe",
+       "acad.exe", "fusion360.exe", "sldworks.exe", "freecad.exe", "inkscape.exe", "krita.exe", "gimp-2.10.exe",
+       "affinity designer 2.exe", "affinity photo 2.exe", "bambu studio.exe", "prusaslicer.exe", "cura.exe",
+       "orcaslicer.exe", "kicad.exe", "eagle.exe", "canva.exe"]
+
+[[rules]]
+category = "learn"
+exe = ["chatgpt.exe", "acrord32.exe", "acrobat.exe", "sumatrapdf.exe", "kindle.exe", "zotero.exe", "anki.exe"]
+
+[[rules]]
+category = "comms"
+exe = ["outlook.exe", "olk.exe", "thunderbird.exe", "slack.exe", "teams.exe", "ms-teams.exe", "zoom.exe",
+       "discord.exe", "whatsapp.exe", "whatsapp.root.exe", "telegram.exe", "signal.exe", "skype.exe"]
+
+[[rules]]
+category = "utility"
+exe = ["explorer.exe", "systemsettings.exe", "applicationframehost.exe", "taskmgr.exe", "mmc.exe", "control.exe",
+       "regedit.exe", "searchhost.exe", "startmenuexperiencehost.exe", "shellexperiencehost.exe", "lockapp.exe",
+       "pythonw.exe", "python.exe", "notepad.exe", "snippingtool.exe", "screenclippinghost.exe", "msedgewebview2.exe",
+       "7zfm.exe", "winrar.exe", "everything.exe", "powertoys.exe", "ollama app.exe", "1password.exe",
+       "bitwarden.exe", "keepassxc.exe", "steamwebhelper.exe"]
+
+[[rules]]
+category = "entertainment"
+exe = ["spotify.exe", "vlc.exe", "netflix.exe", "steam.exe", "epicgameslauncher.exe", "battle.net.exe",
+       "riotclientservices.exe", "leagueclient.exe", "valorant.exe", "cs2.exe", "minecraft.exe", "javaw.exe",
+       "primevideo.exe", "disneyplus.exe", "mpc-hc64.exe", "potplayermini64.exe", "applemusic.exe", "xboxpcapp.exe"]
+
+# ---------------------------------------------------------------- sites
+
+[[rules]]
+category = "build"
+site = ["localhost", "127.0.0.1", "github.com", "gitlab.com", "bitbucket.org", "vercel.com", "netlify.com",
+        "render.com", "railway.app", "supabase.com", "firebase.google.com", "console.cloud.google.com",
+        "portal.azure.com", "console.aws.amazon.com", "huggingface.co", "kaggle.com", "colab.research.google.com",
+        "replit.com", "codepen.io", "codesandbox.io", "stackblitz.com", "npmjs.com", "pypi.org", "docker.com",
+        "lovable.dev", "bolt.new", "v0.dev", "v0.app", "jsfiddle.net", "regex101.com",
+        "local files"]
+
+[[rules]]
+category = "create"
+site = ["figma.com", "canva.com", "docs.google.com", "sheets.google.com", "slides.google.com", "notion.so",
+        "notion.site", "overleaf.com", "miro.com", "excalidraw.com", "tinkercad.com", "onshape.com",
+        "office.com", "onedrive.live.com", "sharepoint.com", "thingiverse.com", "printables.com", "makerworld.com"]
+
+[[rules]]
+category = "learn"
+site = ["stackoverflow.com", "stackexchange.com", "developer.mozilla.org", "docs.python.org", "learn.microsoft.com",
+        "docs.github.com", "wikipedia.org", "arxiv.org", "scholar.google.com", "medium.com", "dev.to",
+        "freecodecamp.org", "coursera.org", "udemy.com", "edx.org", "khanacademy.org", "w3schools.com",
+        "geeksforgeeks.org", "leetcode.com", "chatgpt.com", "chat.openai.com", "claude.ai", "gemini.google.com",
+        "perplexity.ai", "deepseek.com", "readthedocs.io", "react.dev", "nextjs.org", "tailwindcss.com",
+        "anthropic.com", "openai.com", "ollama.com", "google.com", "bing.com", "duckduckgo.com"]
+
+[[rules]]
+category = "comms"
+site = ["mail.google.com", "outlook.live.com", "outlook.office.com", "web.whatsapp.com", "discord.com",
+        "slack.com", "teams.microsoft.com", "meet.google.com", "web.telegram.org"]
+
+[[rules]]
+category = "utility"
+site = ["browser pages", "new tab", "unmatched tab", "drive.google.com", "accounts.google.com", "myaccount.google.com",
+        "calendar.google.com", "translate.google.com", "maps.google.com"]
+
+[[rules]]
+category = "entertainment"
+site = ["netflix.com", "primevideo.com", "hotstar.com", "disneyplus.com", "twitch.tv", "spotify.com",
+        "music.youtube.com", "crunchyroll.com", "amazon.com", "amazon.in", "flipkart.com", "myntra.com",
+        "ebay.com", "aliexpress.com", "steampowered.com", "9gag.com", "imdb.com", "jiocinema.com"]
+
+[[rules]]
+category = "social"
+site = ["instagram.com", "x.com", "twitter.com", "facebook.com", "reddit.com", "tiktok.com", "threads.net",
+        "snapchat.com", "pinterest.com", "tumblr.com", "bsky.app", "linkedin.com"]
+
+# YouTube is whatever you watch on it. Start as entertainment; the model judges
+# each video by its title, and titles that read like learning are caught here.
+[[rules]]
+category = "entertainment"
+site = ["youtube.com", "youtu.be"]
+ambiguous = true
+
+[[rules]]
+category = "learn"
+site = ["youtube.com"]
+title = '(?i)\b(tutorial|how to|how i|course|lecture|explained|guide|walkthrough|crash course|learn|build(ing)?|design(ing)?|coding|programming|python|javascript|react|blender|cad|3d print|engineering|documentary)\b'

@@ -147,8 +147,18 @@ class Chromium(Lens):
     def page_title(self, title: str) -> str:
         return self.suffix.sub("", title).strip()
 
-    def build(self, rows, start, end, label):
-        visits = self.visits(start - 3600, end)
+    def subjects(self, rows, start, end, label):
+        url_for = self._resolver(self.visits(start - 3600, end))
+        out = []
+        for r in rows:
+            page = self.page_title(r["title"]) or "New tab"
+            url = url_for(page, r["end"])
+            out.append({"kind": "site", "subject": _site(url) if url else "unmatched tab", "detail": page})
+        return out
+
+    @staticmethod
+    def _resolver(visits):
+        """page title + time -> the URL it most likely was, from History."""
         by_title: dict[str, list[tuple[float, str]]] = {}
         for t, url, title in visits:
             by_title.setdefault(_norm(title), []).append((t, url))
@@ -167,6 +177,11 @@ class Chromium(Lens):
             before = [c for c in cands if c[0] <= at + 5]
             return (before[-1] if before else cands[0])[1]
 
+        return url_for
+
+    def build(self, rows, start, end, label):
+        visits = self.visits(start - 3600, end)
+        url_for = self._resolver(visits)
         sites: dict[str, dict] = {}
         for r in rows:
             page = self.page_title(r["title"]) or "New tab"

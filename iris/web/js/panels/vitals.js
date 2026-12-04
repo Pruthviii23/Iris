@@ -4,6 +4,7 @@
 import { h, setAttr, setText } from "../core/dom.js";
 import { bytes, dur, pct, rate } from "../core/format.js";
 import { sparkline, tok } from "../core/plot.js";
+import { levelVar, openProductivity } from "../core/prodview.js";
 
 const level = (v, warn, crit) => (v == null ? null : v >= crit ? "crit" : v >= warn ? "warn" : null);
 const shortCpu = (n = "") => n.replace(/\(R\)|\(TM\)|CPU|Processor|\d+(st|nd|rd|th) Gen|Intel|AMD|Core|@.*$/gi, "").replace(/\s+/g, " ").trim();
@@ -31,12 +32,19 @@ function single(name, colorVar, unit) {
   return c;
 }
 
+// "2.03 MB/s" -> number set large, unit small, so the pair fits without shrinking.
+function rateInto([num, unit], v) {
+  const [n, u = ""] = rate(v).split(" ");
+  setText(num, n);
+  setText(unit, u);
+}
+
 function pair(name, colorVar, [la, lb]) {
   const c = cell(name, colorVar);
-  c.a = h("b", { class: "num" }, "--");
-  c.b = h("b", { class: "num" }, "--");
+  c.a = [h("b", { class: "num" }, "--"), h("small")];
+  c.b = [h("b", { class: "num" }, "--"), h("small")];
   c.readout = h("div", { class: "readout pair" },
-    h("span", {}, h("em", {}, la), c.a), h("span", {}, h("em", {}, lb), c.b));
+    h("span", {}, h("em", {}, la), ...c.a), h("span", {}, h("em", {}, lb), ...c.b));
   c.canvas = h("canvas");
   c.left = h("span", { class: "num" });
   c.right = h("span", { class: "num" });
@@ -54,20 +62,26 @@ export default {
     const disk = pair("Disk", "--c-disk", ["R", "W"]);
     const net = pair("Network", "--c-net", ["↓", "↑"]);
 
-    const focus = cell("Focus", "--fg-3");
-    focus.root.classList.add("focus-cell");
-    const app = h("div", { class: "app" }, "--");
-    const title = h("div", { class: "title" });
-    const onFor = h("b", { class: "num" }, "--");
-    const idle = h("b", { class: "num" }, "--");
-    const switches = h("b", { class: "num" }, "--");
-    focus.root.append(app, title, h("div", { class: "since" },
-      h("div", {}, onFor, "on this"),
-      h("div", {}, switches, "app switches"),
-      h("div", {}, idle, "since input")));
+    // Productivity: today's score; the whole cell opens the detailed view.
+    const prod = cell("Productivity", "--prod-4");
+    prod.root.classList.add("prod-cell");
+    Object.assign(prod.root, { tabIndex: 0, role: "button", title: "Productivity in detail" });
+    prod.root.setAttribute("aria-label", "Productivity, open details");
+    prod.score = h("span", {}, "--");
+    prod.delta = h("em", { class: "num delta" });
+    prod.readout = h("div", { class: "readout" }, prod.score, h("small", {}, "/100"), prod.delta);
+    prod.bar = h("div", { class: "pv-bar mini" });
+    prod.legend = h("div", { class: "prod-leg num" });
+    prod.left = h("span", { class: "num" });
+    prod.right = h("span", { class: "num" });
+    prod.root.append(prod.readout, h("div", { class: "prod-band" }, prod.bar, prod.legend),
+      h("div", { class: "vital-f" }, prod.left, prod.right));
+    const openProd = () => openProductivity({ store });
+    prod.root.addEventListener("click", openProd);
+    prod.root.addEventListener("keydown", (e) => (e.key === "Enter" || e.key === " ") && (e.preventDefault(), openProd()));
 
     const root = h("section", { class: "panel vitals", "aria-label": "Vitals" },
-      cpu.root, mem.root, gpu.root, disk.root, net.root, focus.root);
+      cpu.root, mem.root, gpu.root, disk.root, net.root, prod.root);
 
     const drawCpu = () => {
       const s = store.s("cpu.total");
@@ -107,8 +121,8 @@ export default {
     const drawIo = (c, kA, kB, colorA, colorB, busiest) => {
       const a = store.s(kA);
       const b = store.s(kB);
-      setText(c.a, rate(a.last()));
-      setText(c.b, rate(b.last()));
+      rateInto(c.a, a.last());
+      rateInto(c.b, b.last());
       const wa = a.tail(60);
       const wb = b.tail(60);
       const pa = avgPeak(wa)[1];
@@ -123,18 +137,28 @@ export default {
       const top = rows.reduce((m, r) => (r.io > (m?.io ?? 0) ? r : m), null);
       return top && top.io > 64 * 1024 ? top.label.slice(0, 18) : "";
     };
-    const drawFocus = () => {
-      const d = store.detail("activity");
-      if (!d) {
-        setText(app, "Activity tracking off");
+    const drawProd = () => {
+      const p = store.productivity;
+      setText(prod.meta, "today");
+      if (!p) {
+        setText(prod.legend, "Waiting for activity");
         return;
       }
-      setText(app, d.afk ? "Away" : d.label);
-      setText(title, d.afk ? "No input" : d.title || "");
-      setText(onFor, dur(Date.now() / 1000 - d.since));
-      setText(idle, dur(d.idle));
-      setText(switches, String(d.switches));
-      setText(focus.meta, d.afk ? "away" : "active");
+      setText(prod.score, p.score ?? "--");
+      const hist = (p.history ?? []).filter((d) => d.score != null && d.total >= 600);
+      const avg = hist.length ? Math.round(hist.reduce((a, d) => a + d.score, 0) / hist.length) : null;
+      const delta = p.score != null && avg != null ? p.score - avg : null;
+      setText(prod.delta, delta == null ? "" : `${delta >= 0 ? "+" : ""}${delta} vs avg`);
+      const s = p.split;
+      const parts = [["productive", 4], ["neutral", 2], ["distracting", 0]];
+      prod.bar.replaceChildren(...parts.filter(([k]) => s[k] > 0).map(([k, lv]) =>
+        h("i", { style: { flexGrow: String(s[k]), background: levelVar(lv) } })));
+      setText(prod.legend, p.total >= 120
+        ? `${dur(s.productive)} productive  ${dur(s.distracting)} distracting`
+        : "Not enough activity yet");
+      const f = p.focus;
+      setText(prod.left, `deep work ${f.deep ? dur(f.deep) : "none yet"}`);
+      setText(prod.right, f.switches_per_hour != null ? `${Math.round(f.switches_per_hour)} switches/h` : `${f.switches} switches`);
     };
 
     const info = () => {
@@ -151,14 +175,14 @@ export default {
       frame(drawCpu);
       frame(drawMem);
       frame(drawGpu);
-      frame(drawFocus);
+      frame(drawProd);
     });
     store.on("sample:cpu", () => frame(drawCpu));
     store.on("sample:mem", () => frame(drawMem));
     store.on("sample:gpu", () => frame(drawGpu));
     store.on("sample:disk", () => frame(() => drawIo(disk, "disk.read", "disk.write", tok("--c-disk"), tok("--c-disk-2"), busiestIo())));
     store.on("sample:net", () => frame(() => drawIo(net, "net.recv", "net.sent", tok("--c-net"), tok("--c-net-2"))));
-    store.on("sample:activity", () => frame(drawFocus));
+    store.on("productivity", () => frame(drawProd));
     store.on("resize", () => {
       frame(drawCpu);
       frame(drawMem);

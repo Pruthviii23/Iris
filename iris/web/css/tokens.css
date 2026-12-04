@@ -52,6 +52,14 @@
   --crit: oklch(0.68 0.19 25);
   --info: oklch(0.80 0.06 232);
 
+  /* productivity levels 4..0: a diverging scale, cool = productive, grey = neutral,
+     warm = distracting. Lightness steps keep it legible for colour-blind eyes. */
+  --prod-4: oklch(0.80 0.11 190);
+  --prod-3: oklch(0.68 0.07 190);
+  --prod-2: oklch(0.50 0.012 260);
+  --prod-1: oklch(0.72 0.09 60);
+  --prod-0: oklch(0.70 0.15 38);
+
   /* the single accent (interactive focus, live mark). Shares the CPU hue on purpose */
   --accent: oklch(0.82 0.09 232);
   --accent-ghost: oklch(0.82 0.09 232 / 0.12);
