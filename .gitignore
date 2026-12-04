@@ -1,0 +1,13 @@
+# runtime data: metrics history, activity sessions, logs (personal, never committed)
+data/
+*.db
+*.db-wal
+*.db-shm
+*.log
+
+__pycache__/
+*.pyc
+.venv/
+.vscode/
+.idea/
+config.local.toml
