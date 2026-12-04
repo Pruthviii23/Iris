@@ -46,9 +46,17 @@ class Store:
         self._db.execute("PRAGMA journal_mode=WAL")
         self._db.execute("PRAGMA synchronous=NORMAL")
         self._db.executescript(SCHEMA)
+        self._migrate()
         self._lock = threading.Lock()
         self._acc_ts: int | None = None
         self._acc: dict[str, list[float]] = {}  # key -> [sum, count, max]
+
+    def _migrate(self) -> None:
+        """Additive, idempotent schema changes between versions."""
+        cols = {r[1] for r in self._db.execute("PRAGMA table_info(sessions)")}
+        if "exe" not in cols:  # v1.0.1: sessions remember the executable
+            self._db.execute("ALTER TABLE sessions ADD COLUMN exe TEXT")
+        self._db.execute("CREATE INDEX IF NOT EXISTS insights_kind ON insights(kind)")
 
     # ---- low level -----------------------------------------------------
     def execute(self, sql: str, args: Iterable[Any] = ()) -> sqlite3.Cursor:
@@ -126,21 +134,28 @@ class Store:
         return {"t": ts, "step": step, "series": series}
 
     # ---- sessions ------------------------------------------------------
-    def upsert_session(self, sid: int | None, start: float, end: float, app: str, title: str, afk: bool) -> int:
+    def upsert_session(self, sid: int | None, start: float, end: float, app: str, title: str, afk: bool,
+                       exe: str | None = None) -> int:
         if sid is None:
             cur = self.execute(
-                "INSERT INTO sessions(start, end, app, title, afk) VALUES (?,?,?,?,?)",
-                (start, end, app, title, int(afk)),
+                "INSERT INTO sessions(start, end, app, title, afk, exe) VALUES (?,?,?,?,?,?)",
+                (start, end, app, title, int(afk), exe),
             )
             return cur.lastrowid
         self.execute("UPDATE sessions SET end=?, title=? WHERE id=?", (end, title, sid))
         return sid
 
-    def sessions(self, start: float, end: float) -> list[dict]:
-        return self.query(
-            "SELECT id, start, end, app, title, afk FROM sessions WHERE end >= ? AND start <= ? ORDER BY start",
-            (start, end),
-        )
+    def sessions(self, start: float, end: float, app: str | None = None) -> list[dict]:
+        sql = "SELECT id, start, end, app, title, afk, exe FROM sessions WHERE end >= ? AND start <= ?"
+        args: list = [start, end]
+        if app is not None:
+            sql += " AND app = ?"
+            args.append(app)
+        return self.query(sql + " ORDER BY start", args)
+
+    def insight(self, kind: str) -> dict | None:
+        rows = self.query("SELECT id, ts, kind, model, text FROM insights WHERE kind = ? ORDER BY ts DESC LIMIT 1", (kind,))
+        return rows[0] if rows else None
 
     # ---- events & insights --------------------------------------------
     def add_event(self, ev: dict[str, Any]) -> int:
@@ -165,7 +180,10 @@ class Store:
         return {"id": cur.lastrowid, "ts": ts, "kind": kind, "model": model, "text": text}
 
     def insights(self, limit: int = 10) -> list[dict]:
-        return self.query("SELECT id, ts, kind, model, text FROM insights ORDER BY ts DESC LIMIT ?", (limit,))
+        """Briefs only (hourly/manual); recaps and app notes are fetched by kind."""
+        return self.query(
+            "SELECT id, ts, kind, model, text FROM insights WHERE kind IN ('hourly','manual') ORDER BY ts DESC LIMIT ?",
+            (limit,))
 
     # ---- housekeeping -------------------------------------------------
     def prune(self) -> None:

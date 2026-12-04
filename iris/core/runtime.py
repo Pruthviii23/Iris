@@ -59,6 +59,13 @@ class Context:
         self.llm = None  # set in __main__ when enabled
         self._event_marks: dict[str, float] = {}
 
+        from .actions import Actions
+        from .icons import IconCache
+
+        self.actions = Actions()
+        self.icons = IconCache(Path(s["path"]).parent / "cache" / "icons")
+        self.lenses = None  # set in Runtime.load_plugins (lenses import plugins lazily)
+
     # ---- signals -------------------------------------------------------
     def emit(self, kind: str, severity: str, title: str, body: str | None = None,
              data: Any = None, key: str | None = None, cooldown: float = 600) -> dict | None:
@@ -93,6 +100,9 @@ class Runtime:
         self._tasks: list[asyncio.Task] = []
 
     def load_plugins(self) -> None:
+        from iris.lenses import Lenses
+
+        self.ctx.lenses = Lenses(self.ctx)
         cfg = self.ctx.cfg
         for kind, classes, target in (
             ("collectors", registry.collectors(), self.ctx.collectors),

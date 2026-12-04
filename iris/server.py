@@ -9,14 +9,15 @@ import os
 import time
 from pathlib import Path
 
-from fastapi import FastAPI, HTTPException, WebSocket, WebSocketDisconnect
-from fastapi.responses import JSONResponse, StreamingResponse
+from fastapi import FastAPI, HTTPException, Request, WebSocket, WebSocketDisconnect
+from fastapi.responses import JSONResponse, Response, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
-from iris import __version__
+from iris import __version__, notes
 from iris.analyzers.briefing import SYSTEM_ASK, activity_summary, build_digest
 from iris.core.runtime import Context
+from iris.lenses import blocks
 
 WEB = Path(__file__).parent / "web"
 
@@ -34,8 +35,70 @@ class Act(BaseModel):
     action: int = 0
 
 
+class Launch(BaseModel):
+    id: str
+
+
+class NoteReq(BaseModel):
+    label: str | None = None
+    key: str | None = None
+    range: str = "today"
+    which: str = "last"
+
+
 def create_app(ctx: Context) -> FastAPI:
     app = FastAPI(title="Iris", version=__version__, docs_url="/api/docs", redoc_url=None)
+    port = ctx.cfg["server"]["port"]
+    hosts = {f"127.0.0.1:{port}", f"localhost:{port}"}
+    origins = {f"http://{h}" for h in hosts}
+
+    @app.middleware("http")
+    async def guard(request: Request, call_next):
+        # Only this machine's own dashboard may talk to Iris: refuse foreign Host
+        # headers (DNS rebinding) and cross-site writes (a web page POSTing here).
+        if request.headers.get("host") not in hosts:
+            return JSONResponse({"detail": "forbidden host"}, status_code=403)
+        origin = request.headers.get("origin")
+        if request.method not in ("GET", "HEAD") and origin and origin not in origins:
+            return JSONResponse({"detail": "forbidden origin"}, status_code=403)
+        return await call_next(request)
+
+    def bind(obj):
+        """Replace action specs with ids the page can send back (see core/actions.py)."""
+        if isinstance(obj, list):
+            return [bind(x) for x in obj]
+        if not isinstance(obj, dict):
+            return obj
+        out = {}
+        for k, v in obj.items():
+            if k in ("action", "launch") and isinstance(v, dict) and ("argv" in v or "target" in v):
+                if "argv" in v and (not v["argv"] or v["argv"][0] is None):
+                    out[k] = None
+                else:
+                    out[k] = {"id": ctx.actions.register({kk: vv for kk, vv in v.items() if kk != "exe"}),
+                              "label": v.get("label")}
+            else:
+                out[k] = bind(v)
+        return out
+
+    def range_window(rng: str) -> tuple[float, float, str]:
+        now = time.time()
+        today = dt.date.today()
+        midnight = dt.datetime.combine(today, dt.time()).timestamp()
+        if rng == "today":
+            return midnight, now, f"today:{today.isoformat()}"
+        if rng == "week":
+            return now - 7 * 86400, now, f"week:{today.isoformat()}"
+        if rng == "session":
+            b = notes.block_window(ctx, "current")
+            s = b["start"] if b else max(midnight, now - 3 * 3600)
+            return s, now, f"block:{int(s)}"
+        if rng.startswith("block:"):
+            s = float(rng.split(":", 1)[1])
+            bl = [b for b in blocks(ctx.store, s - 1, now) if abs(b["start"] - s) < 1]
+            e = bl[0]["end"] if bl else min(now, s + 86400)
+            return s, e, f"block:{int(s)}"
+        raise HTTPException(400, "range must be today, session, week or block:<start>")
 
     def hello() -> dict:
         now = time.time()
@@ -54,6 +117,10 @@ def create_app(ctx: Context) -> FastAPI:
 
     @app.websocket("/ws")
     async def ws(sock: WebSocket):
+        origin = sock.headers.get("origin")
+        if sock.headers.get("host") not in hosts or (origin and origin not in origins):
+            await sock.close(code=1008)
+            return
         await sock.accept()
         q = ctx.bus.subscribe()
         try:
@@ -87,7 +154,91 @@ def create_app(ctx: Context) -> FastAPI:
         end = start + 86400
         sessions = await asyncio.to_thread(ctx.store.sessions, start, end)
         summary = await asyncio.to_thread(activity_summary, ctx, start, min(end, time.time()))
-        return {"date": day.isoformat(), "start": start, "sessions": sessions, "summary": summary}
+        keys = {s["app"]: s["exe"] for s in sessions if s.get("exe")}
+        return {"date": day.isoformat(), "start": start, "sessions": sessions, "summary": summary, "keys": keys}
+
+    # ---- apps: what did I do in this app? ------------------------------
+    @app.get("/api/app")
+    async def app_report(label: str, key: str | None = None, range: str = "today"):
+        start, end, rkey = range_window(range)
+        rep = await asyncio.to_thread(ctx.lenses.report, label, key, start, end)
+        rep["note"] = ctx.store.insight(f"app:{label}:{rkey}")
+        rep["range"]["key"] = range
+        return bind(rep)
+
+    @app.post("/api/app/note")
+    async def app_note(body: NoteReq):
+        if not body.label:
+            raise HTTPException(400, "label required")
+        start, end, rkey = range_window(body.range)
+        rep = await asyncio.to_thread(ctx.lenses.report, body.label, body.key, start, end)
+        if not rep["total"] and not rep["groups"]:
+            raise HTTPException(404, "Nothing recorded for this app in that range")
+        digest = await asyncio.to_thread(notes.app_digest, ctx, rep)
+        ins = await notes.write(ctx, f"app:{body.label}:{rkey}", notes.APP_SYSTEM, digest)
+        if ins is None:
+            raise HTTPException(503, (ctx.llm.last_error if ctx.llm else None) or "Model busy or unavailable")
+        return ins
+
+    # ---- resume: where was I? ------------------------------------------
+    def _resume(which: str) -> dict:
+        block = notes.block_window(ctx, which)
+        out: dict = {"which": which, "block": None, "note": None, "apps": [], "pickup": []}
+        if block:
+            out["block"] = {k: block[k] for k in ("start", "end", "active")}
+            out["block"]["label"] = notes.describe(block)
+            out["apps"] = block["apps"][:8]
+            out["note"] = ctx.store.insight(f"recap:{int(block['start'])}")
+        start, end = (block["start"], block["end"]) if block else (time.time() - 86400, time.time())
+        for lens, spec in ctx.lenses.launchers():
+            label = lens.labels[0] if lens.labels else spec["label"]
+            rep = ctx.lenses.report(label, lens.exes[0] if lens.exes else None, start, end)
+            out["pickup"].append({
+                "lens": lens.id, "label": spec["label"], "app": label, "key": lens.exes[0] if lens.exes else None,
+                "seconds": rep["total"], "launch": spec, "items": rep["resume"][:3],
+            })
+        return out
+
+    @app.get("/api/resume")
+    async def resume(which: str = "last"):
+        return bind(await asyncio.to_thread(_resume, which))
+
+    @app.post("/api/resume/note")
+    async def resume_note(body: NoteReq):
+        block = await asyncio.to_thread(notes.block_window, ctx, body.which)
+        if not block:
+            raise HTTPException(404, "No session to recap yet")
+        ins = await notes.recap(ctx, block)
+        if ins is None:
+            raise HTTPException(503, (ctx.llm.last_error if ctx.llm else None) or "Model busy or unavailable")
+        return ins
+
+    @app.post("/api/launch")
+    async def launch(body: Launch):
+        try:
+            spec = await asyncio.to_thread(ctx.actions.run, body.id)
+        except KeyError:
+            raise HTTPException(404, "Unknown or expired action. Refresh and try again.")
+        except (OSError, ValueError) as exc:
+            raise HTTPException(500, str(exc))
+        return {"ok": True, "label": spec.get("label")}
+
+    @app.get("/api/icon/{key}")
+    async def icon(key: str):
+        key = key.lower()
+        path = None
+        procs = ctx.collectors.get("procs")
+        if procs is not None and key in getattr(procs, "labels", {}):
+            path = procs.labels[key][1]
+        if not path:
+            for lens, spec in ctx.lenses.launchers():
+                if key in lens.exes or key == lens.id:
+                    path = spec.get("exe")
+                    break
+        data = await asyncio.to_thread(ctx.icons.png, path or "", 64) if path else None
+        if not data:
+            return Response(status_code=404)
+        return Response(data, media_type="image/png", headers={"Cache-Control": "max-age=86400"})
 
     @app.get("/api/events")
     async def events(hours: float = 24, limit: int = 100):
@@ -137,7 +288,7 @@ def create_app(ctx: Context) -> FastAPI:
         return StreamingResponse(gen(), media_type="text/plain; charset=utf-8")
 
     @app.post("/api/act")
-    async def act(body: Act):
+    async def act(body: Act):  # advisor suggestions
         # Only targets the advisor itself proposed can be opened: no arbitrary paths.
         s = ctx.suggestions.get(body.id)
         if not s or body.action >= len(s.get("actions", [])):

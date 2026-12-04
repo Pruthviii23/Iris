@@ -81,7 +81,8 @@ class Activity(Collector):
                 if app != cur["app"]:
                     self.switches += 1
             start = now - idle if afk else now
-            self.cur = cur = {"app": app, "label": label, "title": title, "start": start, "end": now, "afk": afk, "sid": None}
+            self.cur = cur = {"app": app, "label": label, "title": title, "start": start, "end": now, "afk": afk,
+                              "sid": None, "exe": None if afk else app.lower()}
         cur["end"] = now
         if now - self.last_flush >= 10:
             self._flush(cur)
@@ -89,7 +90,7 @@ class Activity(Collector):
         return Sample(
             {"activity.idle": round(idle, 1)},
             {
-                "app": app, "label": label, "title": title, "since": cur["start"],
+                "app": app, "key": app.lower(), "label": label, "title": title, "since": cur["start"],
                 "idle": round(idle, 1), "afk": afk, "switches": self.switches,
             },
         )
@@ -99,7 +100,7 @@ class Activity(Collector):
             return
         cur["sid"] = self.ctx.store.upsert_session(
             cur["sid"], cur["start"], cur["end"], cur["label"] if cur["app"] != "idle" else "Away",
-            cur["title"], cur["afk"],
+            cur["title"], cur["afk"], cur["exe"],
         )
         self.last_flush = time.time()
 
