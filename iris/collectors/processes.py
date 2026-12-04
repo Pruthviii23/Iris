@@ -105,6 +105,7 @@ class Processes(Collector):
             # FILETIME (100 ns since 1601) -> unix seconds
             g["started"] = g["started"] / 1e7 - 11644473600 if g["started"] else None
             g["label"] = self._label(key, g["name"], g["pid"])
+            g["exe"] = self.labels[key][1]
             h = self.hist.get(key)
             if h is None:
                 h = self.hist[key] = deque([0] * HIST, maxlen=HIST)

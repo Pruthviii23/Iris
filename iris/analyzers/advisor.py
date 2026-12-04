@@ -80,7 +80,11 @@ def _startup_entries() -> list[str]:
             names += [p.stem for p in folder.iterdir() if p.suffix.lower() in (".lnk", ".url", ".exe", ".bat")]
         except OSError:
             pass
-    return sorted(set(names), key=str.lower)
+    # "MicrosoftEdgeAutoLaunch_4AEAC05F..." -> "MicrosoftEdgeAutoLaunch"
+    import re
+
+    clean = {re.sub(r"[_-]?[0-9A-F]{16,}$", "", n) or n for n in names}
+    return sorted(clean, key=str.lower)
 
 
 def _gb(b: float) -> str:

@@ -1,0 +1,101 @@
+/* Iris design tokens.
+   One source of truth for colour, type, space and motion. Panels never use raw values.
+
+   Principles (from the research behind this build):
+   - Dark is the source of truth; elevation is luminance, never drop shadow.
+   - Neutrals are tinted toward one hue (260) so greys don't look dead.
+   - Colour is meaning: each metric owns a fixed hue; status colours appear only for status.
+   - Every number is Geist Mono with tabular figures, so columns never jitter. */
+
+@font-face {
+  font-family: "Geist";
+  src: url("../fonts/Geist-Variable.woff2") format("woff2");
+  font-weight: 100 900;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Geist Mono";
+  src: url("../fonts/GeistMono-Variable.woff2") format("woff2");
+  font-weight: 100 900;
+  font-display: swap;
+}
+
+:root {
+  color-scheme: dark;
+
+  /* surfaces: page -> panel -> raised -> selected */
+  --bg-0: oklch(0.145 0.006 260);
+  --bg-1: oklch(0.178 0.007 260);
+  --bg-2: oklch(0.212 0.008 260);
+  --bg-3: oklch(0.255 0.010 260);
+  --line: oklch(1 0 0 / 0.065);
+  --line-2: oklch(1 0 0 / 0.11);
+
+  /* text: primary, secondary, tertiary, faint (faint only for axes and zeros) */
+  --fg-1: oklch(0.955 0.004 260);
+  --fg-2: oklch(0.80 0.008 260);
+  --fg-3: oklch(0.635 0.010 260);
+  --fg-4: oklch(0.47 0.010 260);
+
+  /* metric hues, evenly spread so any two read apart */
+  --c-cpu: oklch(0.80 0.10 232);
+  --c-mem: oklch(0.76 0.11 300);
+  --c-gpu: oklch(0.80 0.12 152);
+  --c-disk: oklch(0.84 0.10 88);
+  --c-net: oklch(0.79 0.10 32);
+  --c-net-2: oklch(0.70 0.07 32);
+  --c-disk-2: oklch(0.72 0.07 88);
+
+  /* status: used for state only */
+  --ok: oklch(0.78 0.13 152);
+  --warn: oklch(0.81 0.14 72);
+  --crit: oklch(0.68 0.19 25);
+  --info: oklch(0.80 0.06 232);
+
+  /* the single accent (interactive focus, live mark). Shares the CPU hue on purpose */
+  --accent: oklch(0.82 0.09 232);
+  --accent-ghost: oklch(0.82 0.09 232 / 0.12);
+
+  /* type */
+  --font-ui: "Geist", "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
+  --font-num: "Geist Mono", "Cascadia Mono", ui-monospace, monospace;
+  --t-micro: 11px;
+  --t-label: 12px;
+  --t-body: 13px;
+  --t-lead: 15px;
+  --t-stat: 20px;
+  --t-hero: 30px;
+  --w-regular: 400;
+  --w-medium: 500;
+  --w-strong: 600;
+
+  /* space: 4px grid */
+  --s-1: 4px;
+  --s-2: 8px;
+  --s-3: 12px;
+  --s-4: 16px;
+  --s-5: 20px;
+  --s-6: 24px;
+  --s-8: 32px;
+
+  --r-1: 4px;
+  --r-2: 6px;
+  --r-3: 8px;
+
+  /* motion: short, ease-out, transform/opacity only */
+  --ease: cubic-bezier(0.16, 1, 0.3, 1);
+  --d-fast: 120ms;
+  --d-norm: 200ms;
+
+  /* layers */
+  --z-sticky: 10;
+  --z-drawer: 40;
+  --z-tooltip: 50;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --d-fast: 0ms;
+    --d-norm: 0ms;
+  }
+}

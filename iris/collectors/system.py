@@ -26,8 +26,25 @@ class Cpu(Collector):
     description = "Total and per-thread CPU load"
 
     def setup(self) -> None:
-        psutil.cpu_percent(percpu=True)  # prime the delta counters
+        # Own delta state instead of psutil.cpu_percent's module-global one,
+        # which can return 0.0 when its counters haven't advanced.
+        self._prev = psutil.cpu_times(percpu=True)
+        self._last: list[float] | None = None
         self._name = _cpu_name()
+
+    def _percents(self) -> list[float]:
+        cur = psutil.cpu_times(percpu=True)
+        out = []
+        for i, (a, b) in enumerate(zip(self._prev, cur)):
+            total = sum(b) - sum(a)
+            idle = (b.idle - a.idle)
+            if total <= 0:  # counters didn't tick: hold the previous reading
+                out.append(self._last[i] if self._last else 0.0)
+            else:
+                out.append(max(0.0, min(100.0, 100.0 * (1 - idle / total))))
+        self._prev = cur
+        self._last = out
+        return out
 
     def info(self) -> dict:
         freq = psutil.cpu_freq()
@@ -39,7 +56,7 @@ class Cpu(Collector):
         }
 
     def sample(self) -> Sample:
-        per = psutil.cpu_percent(percpu=True)
+        per = self._percents()
         total = sum(per) / len(per) if per else 0.0
         m = {"cpu.total": round(total, 1)}
         return Sample(m, {"per": [round(p) for p in per]})
@@ -76,9 +93,15 @@ class Host(Collector):
 
     def info(self) -> dict:
         u = platform.uname()
+        release = u.release
+        try:  # Windows 11 still reports release "10"; the build number tells them apart
+            if u.system == "Windows" and int(u.version.split(".")[2]) >= 22000:
+                release = "11"
+        except (IndexError, ValueError):
+            pass
         return {
             "hostname": u.node,
-            "os": f"{u.system} {u.release}",
+            "os": f"{u.system} {release}",
             "build": u.version,
             "boot": psutil.boot_time(),
         }
