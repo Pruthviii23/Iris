@@ -1,0 +1,44 @@
+# Iris configuration. Everything here is optional; defaults live in iris/config.py.
+# Restart Iris after editing.
+
+[server]
+host = "127.0.0.1"      # localhost only. Don't expose this to a network.
+port = 7717
+open_browser = true
+
+[storage]
+path = "data/iris.db"   # relative to this folder
+bucket_seconds = 15     # history resolution
+retention_days = 30     # metric history and signals older than this are deleted
+
+[llm]
+enabled = true
+host = "http://127.0.0.1:11434"
+model = "llama3.2:latest"       # hourly brief: small and quick
+ask_model = "llama3.2:latest"   # Ask box. Try "qwen3.5:latest" for better answers (slower)
+keep_alive = "2m"               # unload the model from RAM/VRAM after 2 idle minutes
+num_thread = 4                  # CPU threads the model may use
+
+[privacy]
+store_window_titles = true      # false: activity keeps app names only
+redact_titles_for = ["keepass.exe", "1password.exe", "bitwarden.exe"]
+
+# Every collector and analyzer can be tuned or switched off by id:
+#
+# [collectors.activity]
+# afk_after_seconds = 180
+#
+# [collectors.gpu]
+# enabled = false
+#
+# [collectors.procs]
+# interval = 3
+#
+# [analyzers.anomaly]
+# z = 4.0            # how far above normal (in standard deviations) before a signal
+#
+# [analyzers.advisor]
+# startup_limit = 8
+#
+# [analyzers.briefing]
+# interval = 3600

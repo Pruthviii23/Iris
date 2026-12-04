@@ -27,6 +27,18 @@ def main() -> None:
     cfg = config.load(args.config)
     if args.port:
         cfg["server"]["port"] = args.port
+    url = f"http://{cfg['server']['host']}:{cfg['server']['port']}/"
+
+    # Single instance: if Iris is already running, just open its dashboard.
+    try:
+        import httpx
+
+        if httpx.get(url + "api/status", timeout=1.5).status_code == 200:
+            if not args.no_browser:
+                webbrowser.open(url)
+            return
+    except Exception:
+        pass
 
     log_dir = config.ROOT / "data"
     log_dir.mkdir(exist_ok=True)
@@ -49,7 +61,7 @@ def main() -> None:
             asyncio.create_task(ctx.llm.probe())
         await runtime.start()
         if cfg["server"]["open_browser"] and not args.no_browser:
-            webbrowser.open(f"http://{cfg['server']['host']}:{cfg['server']['port']}/")
+            webbrowser.open(url)
 
     @app.on_event("shutdown")
     async def _stop():
